@@ -43,41 +43,24 @@ export function GameLobby() { return (<div id="lobby" className="screen">
         </span>
       </div>
 
-      <section className="lobby-preferences" aria-label="Preferências da partida">
-        <div className="nick-row">
-          <label htmlFor="nickname">Seu nome</label>
-          <input id="nickname" type="text" maxLength="20" placeholder="Jogador" autoComplete="nickname" />
-          <span id="net-status" className="fb-status" title="Status da conexão P2P">conectando P2P…</span>
-        </div>
-
-        <section className="board-mode-picker" aria-labelledby="board-mode-label">
-          <div className="board-mode-picker-copy">
-            <strong id="board-mode-label">Visual do tabuleiro</strong>
-            <small>Você pode trocar depois</small>
-          </div>
-          <div className="board-mode-options" role="group" aria-label="Visual do tabuleiro">
-            <button className="board-mode-option active" type="button" data-board-mode="2d" aria-pressed="true">
-              <span className="board-mode-option-name">2D · Leve</span>
-              <span className="board-mode-option-description">Menos uso de recursos</span>
-            </button>
-            <button className="board-mode-option" type="button" data-board-mode="3d" aria-pressed="false">
-              <span className="board-mode-option-name">3D · Imersivo</span>
-              <span className="board-mode-option-description">Peças e câmera 3D</span>
-            </button>
-          </div>
-        </section>
-      </section>
-
       <div id="lobby-intro" className="lobby-intro" tabIndex="-1">
         <h2>Escolha como jogar</h2>
-        <p>Partidas online, desafios contra o bot ou salas com amigos.</p>
+        <p>Jogue no mesmo dispositivo, contra o bot ou online.</p>
+      </div>
+
+      <div className="local-play-card">
+        <div>
+          <strong>Jogar no mesmo dispositivo</strong>
+          <small id="local-play-description">Uma partida local, sem internet ou conta.</small>
+        </div>
+        <button id="local-play" className="ghost" type="button" aria-describedby="local-play-description">Jogar local</button>
       </div>
 
       <nav className="tabs" role="tablist" aria-label="Modos de jogo">
         <button id="tab-btn-quick" className="tab active" data-tab="quick" type="button" role="tab" aria-controls="tab-quick" aria-selected="true" tabIndex="0">Partida rápida</button>
         <button id="tab-btn-bot" className="tab" data-tab="bot" type="button" role="tab" aria-controls="tab-bot" aria-selected="false" tabIndex="-1">Contra o bot</button>
-        <button id="tab-btn-create" className="tab" data-tab="create" type="button" role="tab" aria-controls="tab-create" aria-selected="false" tabIndex="-1">Criar sala</button>
-        <button id="tab-btn-join" className="tab" data-tab="join" type="button" role="tab" aria-controls="tab-join" aria-selected="false" tabIndex="-1">Entrar</button>
+        <button id="tab-btn-create" className="tab" data-tab="create" type="button" role="tab" aria-controls="tab-create" aria-selected="false" tabIndex="-1">Com um amigo</button>
+        <button id="tab-btn-join" className="tab" data-tab="join" type="button" role="tab" aria-controls="tab-join" aria-selected="false" tabIndex="-1">Usar convite</button>
         <button id="tab-btn-public" className="tab" data-tab="public" type="button" role="tab" aria-controls="tab-public" aria-selected="false" tabIndex="-1">Salas públicas</button>
       </nav>
 
@@ -112,13 +95,6 @@ export function GameLobby() { return (<div id="lobby" className="screen">
         </div>
         <button id="quick-match" className="primary big-btn" type="button">Buscar partida</button>
         <button id="cancel-match" className="ghost big-btn hidden" type="button">Cancelar busca</button>
-        <div className="local-play-card">
-          <div>
-            <strong>Jogar no mesmo dispositivo</strong>
-            <small>Uma partida local, sem internet ou conta.</small>
-          </div>
-          <button id="local-play" className="ghost" type="button">Jogar local</button>
-        </div>
         <div id="match-status" className="match-status hidden"></div>
       </section>
 
@@ -243,6 +219,31 @@ export function GameLobby() { return (<div id="lobby" className="screen">
         <div id="public-rooms" className="public-rooms">
           <div className="empty-state">As salas aparecem aqui enquanto o anfitrião estiver online.</div>
         </div>
+      </section>
+
+      <section className="lobby-preferences" aria-label="Preferências da partida">
+        <div className="nick-row">
+          <label htmlFor="nickname">Seu nome</label>
+          <input id="nickname" type="text" maxLength="20" placeholder="Jogador" autoComplete="nickname" />
+          <span id="net-status" className="fb-status" title="Status da conexão P2P">conectando P2P…</span>
+        </div>
+
+        <section className="board-mode-picker" aria-labelledby="board-mode-label">
+          <div className="board-mode-picker-copy">
+            <strong id="board-mode-label">Visual do tabuleiro</strong>
+            <small>Você pode trocar depois</small>
+          </div>
+          <div className="board-mode-options" role="group" aria-label="Visual do tabuleiro">
+            <button className="board-mode-option active" type="button" data-board-mode="2d" aria-pressed="true">
+              <span className="board-mode-option-name">2D · Leve</span>
+              <span className="board-mode-option-description">Menos uso de recursos</span>
+            </button>
+            <button className="board-mode-option" type="button" data-board-mode="3d" aria-pressed="false">
+              <span className="board-mode-option-name">3D · Imersivo</span>
+              <span className="board-mode-option-description">Peças e câmera 3D</span>
+            </button>
+          </div>
+        </section>
       </section>
 
       <footer className="lobby-foot">

@@ -10,9 +10,10 @@ import {
   signOut,
 } from "firebase/auth";
 import {
-  collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, updateDoc,
+  collection, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp,
 } from "firebase/firestore";
 import { auth, db, firebaseConfigReady } from "../../shared/firebase/client.js";
+import { upsertPlayerProfile } from "./profile-write.mjs";
 import "./account.css";
 
 
@@ -54,20 +55,6 @@ function readableError(error, labels) {
   return error?.message || labels("genericError");
 }
 
-const initialProfile = (username) => ({
-  username: username.trim(),
-  rating: 1000,
-  level: 1,
-  xp: 0,
-  rank: "Bronze",
-  wins: 0,
-  draws: 0,
-  losses: 0,
-  gamesPlayed: 0,
-  createdAt: serverTimestamp(),
-  updatedAt: serverTimestamp(),
-});
-
 export function AccountPage() {
   const { t, i18n } = useTranslation("account");
   const creatingProfileRef = useRef(false);
@@ -91,7 +78,10 @@ export function AccountPage() {
       setLoading(false);
       return undefined;
     }
-    return onAuthStateChanged(auth, async (nextUser) => {
+    let active = true;
+    const stillCurrent = (uid) => active && auth.currentUser?.uid === uid;
+    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      if (!active) return;
       setUser(nextUser);
       setProfile(null);
       setProfileMissing(false);
@@ -100,19 +90,27 @@ export function AccountPage() {
         setLoading(false);
         return;
       }
+      // Registration writes the profile itself; a competing read may see it missing.
+      if (creatingProfileRef.current) {
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
       try {
         const snapshot = await getDoc(doc(db, "users", nextUser.uid));
+        if (!stillCurrent(nextUser.uid)) return;
         if (snapshot.exists()) {
           const nextProfile = snapshot.data();
           setProfile(nextProfile);
           syncGameNickname(nextProfile.username, nextUser.uid);
         } else setProfileMissing(true);
       } catch (loadError) {
-        setError(readableError(loadError, t));
+        if (stillCurrent(nextUser.uid)) setError(readableError(loadError, t));
       } finally {
-        setLoading(false);
+        if (stillCurrent(nextUser.uid)) setLoading(false);
       }
     });
+    return () => { active = false; unsubscribe(); };
   }, [t("genericError"), t("passwordShort"), t("wrongCredentials")]);
 
   useEffect(() => {
@@ -130,16 +128,11 @@ export function AccountPage() {
 
   async function createProfile(targetUser, playerName) {
     const profileRef = doc(db, "users", targetUser.uid);
-    const existing = await getDoc(profileRef);
-    if (existing.exists()) {
-      await updateDoc(profileRef, {
-        username: playerName.trim(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(profileRef, initialProfile(playerName));
-    }
+    await runTransaction(db, (transaction) =>
+      upsertPlayerProfile(transaction, profileRef, playerName, serverTimestamp)
+    );
     const snapshot = await getDoc(profileRef);
+    if (auth.currentUser?.uid !== targetUser.uid) return;
     if (!snapshot.exists()) throw new Error(t("profileSaveFailed"));
     setProfile(snapshot.data());
     syncGameNickname(snapshot.data().username, targetUser.uid);

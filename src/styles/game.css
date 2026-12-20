@@ -1501,9 +1501,9 @@ html[data-board-theme="christmas"] #board-2d::after {
   gap: 14px;
   margin-top: 15px;
   padding: 11px 12px;
-  border: 1px dashed rgba(255,255,255,.14);
+  border: 1px solid rgba(110,231,183,.24);
   border-radius: 12px;
-  background: rgba(255,255,255,.025);
+  background: rgba(110,231,183,.065);
 }
 .local-play-card > div {
   display: grid;
@@ -1521,7 +1521,7 @@ html[data-board-theme="christmas"] #board-2d::after {
 }
 .local-play-card button {
   flex: none;
-  min-height: 38px;
+  min-height: 44px;
   padding: 8px 13px;
   font-size: 12px;
 }

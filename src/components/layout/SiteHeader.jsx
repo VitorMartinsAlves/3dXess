@@ -14,7 +14,7 @@ const primaryNavigation = ["home", "learn", "practice", "challenges", "play"];
 
 export function SiteHeader({ locale, page }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const { t, i18n } = useTranslation("common");
+  const { t } = useTranslation("common");
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -25,10 +25,10 @@ export function SiteHeader({ locale, page }) {
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [menuOpen]);
 
-  async function onLanguageChange(event) {
+  function onLanguageChange(event) {
     const nextLocale = event.target.value;
-    if (!SITE_ROUTES[nextLocale]?.[page]) return;
-    await i18n.changeLanguage(nextLocale);
+    if (nextLocale === locale || !SITE_ROUTES[nextLocale]?.[page]) return;
+    // A rota localizada determina o idioma no próximo documento.
     window.location.assign(routeHref(nextLocale, page));
   }
 

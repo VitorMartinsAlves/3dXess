@@ -77,10 +77,12 @@
   }
 
   function updateCoordinates() {
-    const ranks = orientation === 'b' ? ['1', '2', '3', '4', '5', '6', '7', '8'] : ['8', '7', '6', '5', '4', '3', '2', '1'];
-    const files = orientation === 'b' ? ['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a'] : ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-    rankCoordinates.forEach(function (label, index) { label.textContent = ranks[index]; });
-    fileCoordinates.forEach(function (label, index) { label.textContent = files[index]; });
+    rankCoordinates.forEach(function (label, index) {
+      label.textContent = global.Chess.squareName(positionForView(index, 0).r, 0).slice(1);
+    });
+    fileCoordinates.forEach(function (label, index) {
+      label.textContent = global.Chess.squareName(0, positionForView(0, index).f)[0];
+    });
   }
 
   function createBoard(containerElement) {
@@ -152,8 +154,9 @@
   }
 
   function positionForView(viewRow, viewCol) {
-    if (orientation === 'b') return { r: 7 - viewRow, f: 7 - viewCol };
-    return { r: viewRow, f: viewCol };
+    // The engine stores rank 1 in row 0, unlike the white-facing view.
+    if (orientation === 'b') return { r: viewRow, f: 7 - viewCol };
+    return { r: 7 - viewRow, f: viewCol };
   }
 
   function onSquareKeydown(event) {
@@ -196,7 +199,6 @@
 
   function render() {
     if (!grid || !currentState || !currentState.board) return;
-    const files = 'abcdefgh';
     const focused = document.activeElement && document.activeElement.classList.contains('board2d-square')
       ? document.activeElement
       : null;
@@ -210,8 +212,6 @@
         const piece = currentState.board[pos.r] && currentState.board[pos.r][pos.f];
         const light = (pos.r + pos.f) % 2 === 1;
         const pieceEl = square.lastElementChild;
-        const rank = String(8 - pos.r);
-        const file = files[pos.f];
 
         square.classList.toggle('is-light', light);
         square.classList.toggle('is-dark', !light);
@@ -242,7 +242,7 @@
           pieceEl.className = 'board2d-piece';
         }
 
-        const coordinate = file + rank;
+        const coordinate = global.Chess.squareName(pos.r, pos.f);
         const description = piece
           ? labels.square + ' ' + coordinate + ', ' + labels[piece.color] + ' ' + pieceName(piece)
           : labels.square + ' ' + coordinate;
@@ -317,8 +317,9 @@
 
   function squareForPosition(position) {
     if (!position) return null;
-    const view = viewForPosition(position.r, position.f);
-    return squares[view.row * 8 + view.col] || null;
+    // The row/file reflections are their own inverse.
+    const view = positionForView(position.r, position.f);
+    return squares[view.r * 8 + view.f] || null;
   }
 
   function makeMotionPiece(piece, position, overlayRect) {
