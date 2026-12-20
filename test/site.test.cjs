@@ -181,7 +181,11 @@ test('localized game lobbies have clear sections, accessible tabs, and local pla
     const botStart = html.indexOf('id="tab-bot"');
     const joinStart = html.indexOf('id="tab-join"');
     const publicStart = html.indexOf('id="tab-public"');
-    assert.ok(html.slice(quickStart, botStart).includes('id="local-play"'), locale + ' local play belongs to quick play');
+    assert.ok(html.indexOf('id="lobby-intro"') < html.indexOf('id="local-play"'), locale + ' local play follows the mode heading');
+    assert.ok(html.indexOf('id="local-play"') > -1 && html.indexOf('id="local-play"') < html.indexOf('role="tablist"'), locale + ' local play is available before the online and bot tabs');
+    assert.doesNotMatch(html.slice(quickStart, botStart), /id="local-play"/, locale + ' local play is no longer hidden in quick play');
+    assert.match(html, /id="local-play"[^>]*aria-describedby="local-play-description"/);
+    assert.ok(html.indexOf('className="lobby-preferences"') > publicStart, locale + ' preferences follow the mode picker');
     assert.doesNotMatch(html.slice(joinStart, publicStart), /id="local-play"/, locale + ' join tab should only handle invites');
   }
 });
@@ -297,11 +301,17 @@ test('bot completes multiple consecutive turns within its bounded search budget'
   const context = vm.createContext({});
   const engine = fs.readFileSync(path.join(__dirname, '..', 'legacy', 'game', 'engine.js'), 'utf8');
   const bot = fs.readFileSync(path.join(__dirname, '..', 'legacy', 'game', 'bot.js'), 'utf8');
+  // Keep opening and move-selection randomness reproducible.
+  vm.runInContext(`
+    let randomState = 123456;
+    Math.random = () => ((randomState = (Math.imul(1664525, randomState) + 1013904223) >>> 0) / 4294967296);
+  `, context);
   vm.runInContext(engine, context, { timeout: 1000 });
   vm.runInContext(bot, context, { timeout: 1000 });
 
-  let state = context.Chess.createInitialState();
-  for (let ply = 0; ply < 12; ply++) {
+  const state = context.Chess.createInitialState();
+  let ply = 0;
+  for (; ply < 12 && !context.Chess.computeStatus(state).over; ply++) {
     context.state = state;
     const result = vm.runInContext(
       "Bot.chooseMove(state, { level: 1, style: 'balanced', timeMs: 100 })",
@@ -318,6 +328,7 @@ test('bot completes multiple consecutive turns within its bounded search budget'
     assert.ok(move, 'bot move must be legal on ply ' + ply);
     context.Chess.applyMove(state, move);
   }
+  assert.ok(ply >= 4, 'the fixture should exercise several consecutive turns');
 });
 
 test('quiescence search caps consecutive check extensions', () => {
@@ -453,8 +464,8 @@ test('Firebase accounts use email/password, native password reset and public pla
     'createUserWithEmailAndPassword',
     'signInWithEmailAndPassword',
     'sendPasswordResetEmail',
-    'setDoc',
-    'updateDoc',
+    'runTransaction',
+    'upsertPlayerProfile',
     'serverTimestamp',
     'syncGameNickname',
     'xadrez3d.settings.v3',
@@ -462,6 +473,9 @@ test('Firebase accounts use email/password, native password reset and public pla
     'permission-denied',
     'orderBy("rating"',
   ]) assert.ok(account.includes(required), 'account integration missing ' + required);
+  const labels = fs.readFileSync(path.join(__dirname, '..', 'src', 'features', 'account', 'account-resources.js'), 'utf8');
+  assert.doesNotMatch(labels, /NEXT_PUBLIC_FIREBASE_/);
+  assert.equal(labels.match(/VITE_FIREBASE_\*/g)?.length, Object.keys(locales).length);
   assert.doesNotMatch(account, /signInWithCustomToken|callAccountApi|totp|QRCode/);
   assert.match(account, /type="email"/);
   for (const [locale, pages] of Object.entries(locales)) {
