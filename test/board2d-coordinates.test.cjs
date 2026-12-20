@@ -93,3 +93,51 @@ test("2D coordinates, clicks and animation agree with the engine in both orienta
     assert.equal(overlayPiece.style.transform, `translate3d(0px,${10 * (endRow - startRow)}px,0)`);
   }
 });
+
+test("2D capture-promotion layers are staggered and clear when effects are disabled", () => {
+  const animations = [];
+  const doc = {
+    baseURI: "http://localhost/3dXess/",
+    documentElement: Object.assign(node(), { lang: "en" }),
+    body: node(),
+    createElement() {
+      return Object.assign(node(), {
+        remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(child => child !== this); },
+        animate(frames, options) {
+          animations.push({ target: this, options });
+          return { cancel() {} };
+        },
+      });
+    },
+    createElementNS: node,
+  };
+  const context = vm.createContext({ document: doc, URL, console, setTimeout: () => 1, clearTimeout() {} });
+  context.window = context;
+  for (const file of ["engine.js", "board2d.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "../legacy/game", file), "utf8"), context);
+  }
+  const { Chess, Board2D } = context;
+  Board2D.init(node());
+  Board2D.setEffects(true);
+  const overlay = doc.body.children[0];
+  const bursts = () => overlay.children.filter(child => child.dataset.board2dEffect);
+  function deliverPromotion() {
+    const state = Chess.fenToState("r6k/1P6/8/8/8/8/8/7K w - - 0 1");
+    Board2D.setState(state);
+    const move = Chess.findLegalMove(state, { r: 6, f: 1 }, { r: 7, f: 0 }, "q");
+    assert.ok(move?.capture && move.promotion);
+    Chess.applyMove(state, move);
+    Board2D.setState(state, { lastMove: move, animate: true });
+  }
+  deliverPromotion();
+  assert.deepEqual(bursts().map(child => child.dataset.board2dEffect), ["capture", "promotion"]);
+  const delays = bursts().map(child => animations.find(animation => animation.target === child).options.delay);
+  assert.ok(delays[1] > delays[0]);
+  Board2D.setEffects(false);
+  assert.equal(bursts().length, 0);
+
+  Board2D.setEffects(true);
+  context.matchMedia = () => ({ matches: true });
+  deliverPromotion();
+  assert.equal(overlay.children.length, 0);
+});

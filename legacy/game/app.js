@@ -600,41 +600,61 @@
      ------------------------------------------------------------ */
   let audioCtx = null;
 
-  function audio() {
-    if (!settings.sound) return null;
+  function unlockAudio(event) {
+    if (!settings.sound || !event.isTrusted) return;
+    if (event.type === 'pointerdown' && event.pointerType !== 'mouse') return;
+    if (event.type === 'keydown' && event.repeat) return;
     try {
       if (!audioCtx) {
         const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return null;
+        if (!Ctx) return;
         audioCtx = new Ctx();
       }
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      return audioCtx;
-    } catch (e) { return null; }
+      if (audioCtx.state !== 'running' && audioCtx.state !== 'closed') {
+        Promise.resolve(audioCtx.resume()).catch(function () { /* autoplay blocked */ });
+      }
+    } catch (e) { /* sound is optional */ }
   }
 
-  function tone(freq, duration, type, volume, delay) {
-    const ctx = audio();
-    if (!ctx) return;
-    const t0 = ctx.currentTime + (delay || 0);
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type || 'sine';
-    osc.frequency.setValueAtTime(freq, t0);
-    gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.exponentialRampToValueAtTime(volume || 0.05, t0 + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(t0);
-    osc.stop(t0 + duration + 0.02);
+  function tone(freq, duration, type, volume, delay, endFreq, attack) {
+    const ctx = audioCtx;
+    if (!settings.sound || !ctx || ctx.state !== 'running') return;
+    try {
+      const t0 = ctx.currentTime + (delay || 0);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+      if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, t0 + duration);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(volume || 0.05, t0 + (attack || 0.012));
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + duration + 0.02);
+    } catch (e) { /* unavailable audio must never interrupt the game */ }
   }
 
   const Sound = {
-    move: function () { tone(430, 0.07, 'triangle', 0.045); },
-    capture: function () { tone(190, 0.12, 'sawtooth', 0.05); tone(90, 0.16, 'sine', 0.04, 0.02); },
+    move: function () {
+      tone(350, 0.045, 'triangle', 0.08, 0, 172, 0.002);
+      tone(1100, 0.023, 'sine', 0.032, 0, 430, 0.002);
+    },
+    capture: function () {
+      tone(205, 0.12, 'triangle', 0.14, 0, 72, 0.003);
+      tone(920, 0.037, 'triangle', 0.07, 0, 250, 0.002);
+      tone(150, 0.085, 'sine', 0.055, 0.038, 65, 0.003);
+    },
+    promotion: function (capture) {
+      const offset = capture ? 0.085 : 0;
+      if (capture) Sound.capture();
+      tone(523.25, 0.13, 'triangle', 0.06, offset);
+      tone(659.25, 0.14, 'sine', 0.065, offset + 0.047);
+      tone(783.99, 0.21, 'sine', 0.075, offset + 0.094);
+    },
     castle: function () { tone(330, 0.07, 'triangle', 0.04); tone(440, 0.09, 'triangle', 0.04, 0.07); },
-    check: function () { tone(720, 0.1, 'square', 0.035); tone(900, 0.12, 'square', 0.03, 0.1); },
-    end: function () { tone(520, 0.16, 'sine', 0.05); tone(390, 0.2, 'sine', 0.05, 0.16); tone(260, 0.3, 'sine', 0.05, 0.34); },
+    check: function (delay) { tone(720, 0.1, 'square', 0.035, delay); tone(900, 0.12, 'square', 0.03, (delay || 0) + 0.1); },
+    end: function (delay) { tone(520, 0.16, 'sine', 0.05, delay); tone(390, 0.2, 'sine', 0.05, (delay || 0) + 0.16); tone(260, 0.3, 'sine', 0.05, (delay || 0) + 0.34); },
     start: function () { tone(392, 0.1, 'sine', 0.04); tone(523, 0.12, 'sine', 0.04, 0.1); },
     error: function () { tone(150, 0.12, 'square', 0.04); },
     chat: function () { tone(880, 0.05, 'sine', 0.03); },
@@ -3065,18 +3085,25 @@
       capture = !!prevState.board[mv.to.r][mv.to.f];
     }
 
-    B.playEffect(mv.promotion ? 'promotion' : capture ? 'capture' : 'move', mv.to.r, mv.to.f);
-
-    if (status.check || status.type === 'checkmate') {
-      const king = C.findKing(app.game.state.board, app.game.state.turn);
-      if (king) B.playEffect('check', king.r, king.f);
-    }
-
-    if (status.over) Sound.end();
-    else if (status.check) Sound.check();
+    if (mv.promotion) Sound.promotion(capture);
     else if (capture) Sound.capture();
     else if (mv.castle) Sound.castle();
     else Sound.move();
+
+    // Keep the distinct check and end notifications without masking the move.
+    if (status.over) Sound.end(0.19);
+    else if (status.check) Sound.check(0.17);
+
+    try {
+      // En passant removes a pawn beside the mover, not on its landing square.
+      if (capture) B.playEffect('capture', mv.enPassant && mv.from ? mv.from.r : mv.to.r, mv.to.f);
+      if (mv.promotion || !capture) B.playEffect(mv.promotion ? 'promotion' : 'move', mv.to.r, mv.to.f);
+
+      if (status.check || status.type === 'checkmate') {
+        const king = C.findKing(app.game.state.board, app.game.state.turn);
+        if (king) B.playEffect('check', king.r, king.f);
+      }
+    } catch (e) { /* the visual effect is optional */ }
   }
 
   /* ------------------------------------------------------------
@@ -3090,6 +3117,10 @@
     const prevState = app.game.state;
     const hadRoom = !!app.room;
     const version = Number(room.game.version) || 0;
+    const sameRoom = hadRoom && app.room.meta.createdAt === room.meta.createdAt &&
+      app.room.meta.createdBy === room.meta.createdBy;
+    const confirmedMove = sameRoom && prevStatus === 'playing' &&
+      version === prevVersion + 1 && !!room.game.lastMove;
     const shouldPlayIntro = room.meta.status === 'playing' &&
       (!hadRoom || prevStatus !== 'playing');
 
@@ -3112,7 +3143,7 @@
     }
     app.game.status = status;
 
-    if (version !== prevVersion && hadRoom && room.game.lastMove) {
+    if (confirmedMove) {
       announceMove(room.game.lastMove, prevState, status);
     }
 
@@ -3134,7 +3165,7 @@
     $('promotion').classList.add('hidden');
 
     hideLoader();
-    renderAll(!shouldPlayIntro);
+    renderAll(confirmedMove);
     if (shouldPlayIntro && boardReady) B.playIntro();
     maybeHandleDrawOffer();
     maybeShowRoomResult();
@@ -4201,6 +4232,9 @@
     }
 
     loadSettings();
+    window.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
+    window.addEventListener('pointerup', unlockAudio, { capture: true, passive: true });
+    window.addEventListener('keydown', unlockAudio, { capture: true });
     const storedIdentity = accountIdentity();
     if (storedIdentity) {
       settings.nickname = storedIdentity.username;
