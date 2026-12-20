@@ -176,6 +176,8 @@
 
   const animations = [];
   const effectAnims = [];
+  const pendingEffects = [];
+  const delayedEffects = [];
   let clock = null;
   let containerEl = null;
 
@@ -1175,19 +1177,30 @@
         if (spec) {
           const from = squareToWorld(spec.from.r, spec.from.f);
           const distance = Math.hypot(target.x - from.x, target.z - from.z);
-          const baseScale = piece.scale.clone();
-          const baseRotation = piece.rotation.clone();
-          piece.position.copy(from);
+          const oldPiece = previousBoard?.[spec.from.r]?.[spec.from.f];
+          const changesPiece = !!lastMove.promotion && oldPiece?.type === 'p' && p.type !== 'p';
+          const mover = changesPiece ? createPiece(oldPiece.type, oldPiece.color) : piece;
+          if (changesPiece) {
+            mover.userData.effectGhost = true;
+            piecesGroup.add(mover);
+            piece.visible = false;
+          }
+          const baseScale = mover.scale.clone();
+          const baseRotation = mover.rotation.clone();
+          mover.position.copy(from);
           animations.push({
             type: 'move',
-            obj: piece,
+            obj: mover,
+            promotedPiece: changesPiece ? piece : null,
+            promotedScale: changesPiece ? piece.scale.clone() : null,
             from: from,
             to: target.clone(),
             t: 0,
             delay: spec.delay || 0,
-            dur: 0.34 + Math.min(distance * 0.015, 0.1),
+            dur: 0.34 + Math.min(distance * 0.015, 0.1) + (effectsEnabled && lastMove.promotion ? 0.12 : 0),
             height: 1.05 + Math.min(distance * 0.06, 0.42),
             jump: !!spec.jump,
+            promotion: effectsEnabled && !!lastMove.promotion && !spec.delay,
             baseScale: baseScale,
             baseRotation: baseRotation,
           });
@@ -1199,7 +1212,7 @@
 
     /* A peça capturada continua visível por alguns frames: ela perde
        opacidade e sai do caminho enquanto a peça atacante aterrissa. */
-    if (animate && previousBoard && lastMove && lastMove.from && lastMove.to) {
+    if (animate && effectsEnabled && previousBoard && lastMove && lastMove.from && lastMove.to) {
       const captureSquare = lastMove.enPassant
         ? { r: lastMove.from.r, f: lastMove.to.f }
         : lastMove.to;
@@ -1221,6 +1234,7 @@
           type: 'capture',
           obj: ghost,
           t: 0,
+          delay: Math.max(0, (animations.find(function (a) { return a.type === 'move'; })?.dur || 0) - 0.10),
           dur: 0.27,
           origin: ghost.position.clone(),
           drift: new THREE.Vector3(push * 0.19, -0.12, 0.06),
@@ -1235,14 +1249,14 @@
 
   function refreshPickables() {
     const pieces = piecesGroup && piecesGroup.visible
-      ? piecesGroup.children.filter(function (piece) { return !piece.userData.effectGhost; })
+      ? piecesGroup.children.filter(function (piece) { return !piece.userData.effectGhost && piece.visible; })
       : [];
     pickables = squareMeshes.concat(pieces);
   }
 
   function playIntro() {
-    if (!piecesGroup || prefersReducedMotion()) return;
-    animations.length = 0;
+    if (!piecesGroup || !effectsEnabled || prefersReducedMotion()) return;
+    finishAnimations();
 
     piecesGroup.children.forEach(function (piece) {
       if (piece.userData.kind !== 'piece') return;
@@ -1264,9 +1278,37 @@
     });
   }
 
+  const reducedMotion = global.matchMedia ? global.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
   function prefersReducedMotion() {
-    return !!(global.matchMedia &&
-      global.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    return !!(reducedMotion && reducedMotion.matches);
+  }
+
+  function revealPromotion(a) {
+    if (!a.promotedPiece || a.promotedPiece.visible) return;
+    a.promotedPiece.visible = true;
+    refreshPickables();
+    piecesGroup.remove(a.obj);
+    disposePieceObject(a.obj);
+  }
+
+  function finishAnimations() {
+    for (const a of animations) {
+      if (a.promotedPiece) {
+        revealPromotion(a);
+        a.promotedPiece.scale.copy(a.promotedScale);
+        continue;
+      }
+      if (a.type === 'capture') {
+        piecesGroup.remove(a.obj);
+        disposePieceObject(a.obj);
+        continue;
+      }
+      a.obj.position.copy(a.to || a.basePosition);
+      a.obj.scale.copy(a.baseScale);
+      a.obj.rotation.copy(a.baseRotation);
+    }
+    animations.length = 0;
   }
 
   function updateAnimations(dt) {
@@ -1282,13 +1324,15 @@
         : 1 - Math.pow(-2 * k + 2, 3) / 2;
 
       if (a.type === 'move') {
-        const arc = a.jump ? Math.sin(Math.PI * k) : 0;
+        const motion = a.promotion ? Math.min(1, k / 0.76) : k;
+        const travel = motion < 0.5 ? 4 * motion ** 3 : 1 - (-2 * motion + 2) ** 3 / 2;
+        const arc = a.jump ? Math.sin(Math.PI * motion) : 0;
         const dx = a.to.x - a.from.x;
         const dz = a.to.z - a.from.z;
         a.obj.position.set(
-          a.from.x + dx * eased,
-          a.from.y + (a.to.y - a.from.y) * eased + arc * a.height,
-          a.from.z + dz * eased
+          a.from.x + dx * travel,
+          a.from.y + (a.to.y - a.from.y) * travel + arc * a.height,
+          a.from.z + dz * travel
         );
 
         if (a.jump) {
@@ -1313,7 +1357,13 @@
           a.obj.scale.copy(a.baseScale);
         }
 
-        if (k >= 1) {
+        if (a.promotedPiece && motion >= 1) {
+          revealPromotion(a);
+          const pulse = a.promotion ? Math.sin(Math.PI * (k - 0.76) / 0.24) : 0;
+          a.promotedPiece.scale.copy(a.promotedScale).multiplyScalar(1 + 0.11 * pulse);
+        }
+
+        if (k >= 1 && !a.promotedPiece) {
           a.obj.position.copy(a.to);
           a.obj.rotation.copy(a.baseRotation);
           a.obj.scale.copy(a.baseScale);
@@ -1357,85 +1407,99 @@
   /* ------------------------------------------------------------
      EFEITOS ESPECIAIS
      ------------------------------------------------------------ */
+  function clearEffects(keepPending) {
+    if (!keepPending) pendingEffects.length = 0;
+    delayedEffects.length = 0;
+    while (effectAnims.length) disposeEffect(effectAnims.pop());
+  }
+
+  function disposeEffect(effect) {
+    effectsGroup.remove(effect.mesh);
+    effect.mesh.geometry.dispose();
+    effect.mesh.material.dispose();
+  }
+
   function playEffect(kind, r, f) {
-    if (!effectsEnabled || !effectsGroup) return;
+    if (!isActive || !effectsEnabled || !effectsGroup || prefersReducedMotion()) return;
+    if (pendingEffects.length < 8) pendingEffects.push({ kind, r, f });
+  }
+
+  function scheduleEffects(delay) {
+    for (const effect of pendingEffects) {
+      delayedEffects.push({ ...effect, delay });
+    }
+    pendingEffects.length = 0;
+  }
+
+  function drawEffect(kind, r, f) {
     const p = squareToWorld(r, f);
+    const promotion = kind === 'promotion';
+    const capture = kind === 'capture';
+    const danger = kind === 'check' || kind === 'explosion';
+    const color = promotion ? 0x86efac : capture ? 0xd7bd80 : danger ? 0xfb7185 : 0x6ee7b7;
 
-    if (kind === 'capture' || kind === 'explosion' || kind === 'promotion') {
-      const count = kind === 'explosion' ? 26 : kind === 'promotion' ? 12 : 9;
-      for (let i = 0; i < count; i++) {
-        const mat = new THREE.MeshBasicMaterial({
-          color: kind === 'explosion' ? 0xfb7185 : kind === 'promotion' ? 0x86efac : 0xd7bd80,
-          transparent: true,
-          opacity: 1,
-        });
-        const m = new THREE.Mesh(new THREE.SphereGeometry(0.05 + Math.random() * 0.04, 8, 6), mat);
-        m.position.copy(p).add(new THREE.Vector3(0, kind === 'promotion' ? 0.52 : 0.35, 0));
-        effectsGroup.add(m);
-        effectAnims.push({
-          mesh: m,
-          kind: 'particle',
-          life: 0,
-          dur: 0.55 + Math.random() * 0.35,
-          vel: new THREE.Vector3(
-            (Math.random() - 0.5) * 2.4,
-            Math.random() * 2.6 + 0.7,
-            (Math.random() - 0.5) * 2.4
-          ),
-        });
-      }
+    function ring(inner, outer, opacity, dur, offset) {
+      const mesh = new THREE.Mesh(
+        new THREE.RingGeometry(inner, outer, 32),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }),
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.copy(p).setY(0.025 + offset);
+      effectsGroup.add(mesh);
+      effectAnims.push({ mesh, opacity, life: 0, dur, growth: promotion ? 2.2 : 1.5 });
     }
 
-    if (kind === 'check' || kind === 'explosion' || kind === 'promotion') {
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.22, 0.32, 40),
-        new THREE.MeshBasicMaterial({
-          color: kind === 'promotion' ? 0x86efac : 0xef4444, transparent: true, opacity: 0.95,
-          side: THREE.DoubleSide, depthWrite: false,
-        })
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.copy(p).setY(0.025);
-      effectsGroup.add(ring);
-      effectAnims.push({ mesh: ring, kind: 'ring', life: 0, dur: 0.9 });
-    }
+    ring(0.20, 0.25, danger ? 0.8 : 0.64, danger ? 0.62 : 0.43, 0);
+    if (promotion) ring(0.29, 0.31, 0.38, 0.58, 0.004);
 
-    if (kind === 'move') {
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.2, 0.28, 36),
-        new THREE.MeshBasicMaterial({
-          color: 0x6ee7b7, transparent: true, opacity: 0.7,
-          side: THREE.DoubleSide, depthWrite: false,
-        })
+    const count = promotion ? 12 : capture || kind === 'explosion' ? 10 : kind === 'move' ? 4 : 0;
+    for (let i = 0; i < count; i++) {
+      const angle = i * Math.PI * 2 / count;
+      const radius = promotion ? 0.24 + (i % 3) * 0.035 : 0.14;
+      const speed = promotion ? 0.24 : capture ? 1.75 : 0.62;
+      const mesh = new THREE.Mesh(
+        promotion || capture ? new THREE.OctahedronGeometry(promotion ? 0.055 : 0.047) : new THREE.SphereGeometry(0.032, 5, 4),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false }),
       );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.copy(p).setY(0.02);
-      effectsGroup.add(ring);
-      effectAnims.push({ mesh: ring, kind: 'ring', life: 0, dur: 0.6 });
+      const x = Math.cos(angle);
+      const z = Math.sin(angle);
+      mesh.position.copy(p).add(new THREE.Vector3(x * radius, promotion ? 0.20 : 0.10, z * radius));
+      effectsGroup.add(mesh);
+      effectAnims.push({
+        mesh, opacity: 0.85, life: 0,
+        dur: (promotion ? 0.58 : capture ? 0.38 : 0.26) + (i % 3) * 0.045,
+        vel: new THREE.Vector3(x * speed, promotion ? 1.3 + (i % 4) * 0.28 : capture ? 1.7 : 0.42, z * speed),
+        gravity: promotion ? 0.2 : capture ? 6 : 2.3,
+      });
     }
   }
 
   function updateEffects(dt) {
+    scheduleEffects(0);
+    for (let i = 0; i < delayedEffects.length;) {
+      const effect = delayedEffects[i];
+      effect.delay -= dt;
+      if (effect.delay > 0) { i++; continue; }
+      delayedEffects.splice(i, 1);
+      drawEffect(effect.kind, effect.r, effect.f);
+    }
+
     for (let i = effectAnims.length - 1; i >= 0; i--) {
       const e = effectAnims[i];
       e.life += dt;
       const k = Math.min(e.life / e.dur, 1);
-
-      if (e.kind === 'particle') {
-        e.vel.y -= 6 * dt;
+      e.mesh.material.opacity = (1 - k) * e.opacity;
+      if (e.vel) {
+        e.vel.y -= e.gravity * dt;
         e.mesh.position.addScaledVector(e.vel, dt);
-        e.mesh.material.opacity = 1 - k;
-        e.mesh.scale.setScalar(1 - k * 0.6);
+        e.mesh.rotation.y += dt * 3;
+        e.mesh.scale.setScalar(1 - k * 0.72);
       } else {
-        const s = 1 + k * 3.2;
-        e.mesh.scale.set(s, s, 1);
-        e.mesh.material.opacity = (1 - k) * 0.9;
+        const size = 1 + k * e.growth;
+        e.mesh.scale.set(size, size, 1);
       }
-
       if (k >= 1) {
-        effectsGroup.remove(e.mesh);
-        if (e.mesh.geometry) e.mesh.geometry.dispose();
-        if (e.mesh.material) e.mesh.material.dispose();
+        disposeEffect(e);
         effectAnims.splice(i, 1);
       }
     }
@@ -1559,8 +1623,13 @@
     if (!renderer || document.hidden || !isActive) return;
 
     const dt = Math.min(clock.getDelta(), 0.05);
-    updateAnimations(dt);
-    updateEffects(dt);
+    if (prefersReducedMotion()) {
+      finishAnimations();
+      clearEffects(false);
+    } else {
+      updateAnimations(dt);
+      updateEffects(dt);
+    }
     updateSnow(dt);
     controls.update();
     renderer.render(scene, camera);
@@ -1586,6 +1655,10 @@
 
   function setActive(value) {
     isActive = !!value;
+    if (!isActive) {
+      finishAnimations();
+      clearEffects(false);
+    }
     if (!renderer) return;
 
     if (!isActive && animationFrameId !== null) {
@@ -1760,14 +1833,27 @@
       checkSquare = opts.checkSquare || null;
 
       if (boardChanged) {
-        rebuildPieces(!!opts.animate && !prefersReducedMotion(), previousBoard);
+        const animate = !!opts.animate && !prefersReducedMotion();
+        // The controller announces effects immediately before setting the new position.
+        clearEffects(animate);
+        rebuildPieces(animate, previousBoard);
+        if (animate) {
+          const mover = animations.find(function (a) { return a.type === 'move' && !a.delay; });
+          scheduleEffects(mover ? mover.dur * (mover.promotion ? 0.70 : 0.88) : 0);
+        }
         renderedBoardSnapshot = nextBoard ? snapshotBoard(nextBoard) : null;
       }
       renderHighlights();
     },
     setTheme: applyTheme,
     setSkin: applySkin,
-    setEffects: function (enabled) { effectsEnabled = !!enabled; },
+    setEffects: function (enabled) {
+      if (effectsEnabled && !enabled) {
+        clearEffects(false);
+        finishAnimations();
+      }
+      effectsEnabled = !!enabled;
+    },
     playIntro: playIntro,
     setOrientation: setOrientation,
     setInteractive: function (value) { interactive = !!value; },
