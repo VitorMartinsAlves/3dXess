@@ -4,7 +4,7 @@
   const dictionaries = {
     en: {
       "Preferências da partida":"Game preferences","Modos de jogo":"Game modes","Você pode trocar depois":"You can change this later",
-      "Menos uso de recursos":"Uses fewer resources","Peças e câmera 3D":"3D pieces and camera","Escolha como jogar":"Choose how to play","Partidas online, desafios contra o bot ou salas com amigos.":"Online games, bot challenges, or rooms with friends.",
+      "Menos uso de recursos":"Uses fewer resources","Peças e câmera 3D":"3D pieces and camera","Escolha como jogar":"Choose how to play","Jogue no mesmo dispositivo, contra o bot ou online.":"Play on the same device, against the bot, or online.","Com um amigo":"Play a friend","Usar convite":"Use invite",
       "Encontre um adversário":"Find an opponent","Busque automaticamente alguém com as mesmas preferências. Os dois precisam estar online ao mesmo tempo.":"Automatically find someone with the same preferences. Both players need to be online at the same time.",
       "Desafie o computador":"Challenge the computer","Escolha a dificuldade, o estilo de jogo, sua cor e o tempo da partida.":"Choose the difficulty, play style, your color, and the time control.",
       "Crie uma sala":"Create a room","Configure a partida e compartilhe o convite com outra pessoa.":"Set up the game and share the invite with someone else.",
@@ -39,7 +39,7 @@
     },
     es: {
       "Preferências da partida":"Preferencias de partida","Modos de jogo":"Modos de juego","Você pode trocar depois":"Puedes cambiarlo después",
-      "Menos uso de recursos":"Menor consumo de recursos","Peças e câmera 3D":"Piezas y cámara 3D","Escolha como jogar":"Elige cómo jugar","Partidas online, desafios contra o bot ou salas com amigos.":"Partidas en línea, desafíos contra el bot o salas con amigos.",
+      "Menos uso de recursos":"Menor consumo de recursos","Peças e câmera 3D":"Piezas y cámara 3D","Escolha como jogar":"Elige cómo jugar","Jogue no mesmo dispositivo, contra o bot ou online.":"Juega en el mismo dispositivo, contra el bot o en línea.","Com um amigo":"Jugar con un amigo","Usar convite":"Usar invitación",
       "Encontre um adversário":"Encuentra un rival","Busque automaticamente alguém com as mesmas preferências. Os dois precisam estar online ao mesmo tempo.":"Busca automáticamente a alguien con las mismas preferencias. Ambos deben estar conectados al mismo tiempo.",
       "Desafie o computador":"Desafía al ordenador","Escolha a dificuldade, o estilo de jogo, sua cor e o tempo da partida.":"Elige la dificultad, el estilo de juego, tu color y el control de tiempo.",
       "Crie uma sala":"Crea una sala","Configure a partida e compartilhe o convite com outra pessoa.":"Configura la partida y comparte la invitación con otra persona.",
@@ -74,7 +74,7 @@
     },
     "zh-CN": {
       "Preferências da partida":"对局偏好","Modos de jogo":"游戏模式","Você pode trocar depois":"之后可以更改",
-      "Menos uso de recursos":"占用资源更少","Peças e câmera 3D":"3D 棋子和视角","Escolha como jogar":"选择游戏方式","Partidas online, desafios contra o bot ou salas com amigos.":"在线对局、电脑挑战，或与朋友创建房间。",
+      "Menos uso de recursos":"占用资源更少","Peças e câmera 3D":"3D 棋子和视角","Escolha como jogar":"选择游戏方式","Jogue no mesmo dispositivo, contra o bot ou online.":"在同一设备上对弈、挑战电脑，或在线对局。","Com um amigo":"与好友对弈","Usar convite":"使用邀请",
       "Encontre um adversário":"寻找对手","Busque automaticamente alguém com as mesmas preferências. Os dois precisam estar online ao mesmo tempo.":"自动寻找具有相同偏好的对手。双方需要同时在线。",
       "Desafie o computador":"挑战电脑","Escolha a dificuldade, o estilo de jogo, sua cor e o tempo da partida.":"选择难度、对弈风格、执棋颜色和时间控制。",
       "Crie uma sala":"创建房间","Configure a partida e compartilhe o convite com outra pessoa.":"设置对局并与其他人分享邀请链接。",
