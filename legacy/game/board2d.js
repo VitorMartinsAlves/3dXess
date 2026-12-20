@@ -55,6 +55,7 @@
   let currentTheme = 'classic';
   let currentSkin = 'classic';
   let effectsEnabled = false;
+  const cosmeticEffects = new Set();
   let currentState = null;
   let lastMove = null;
   let selected = null;
@@ -307,6 +308,7 @@
   }
 
   function cancelMoveAnimations() {
+    clearCosmeticEffects();
     motionAnimations.forEach(function (animation) {
       try { animation.cancel(); } catch (e) { /* ignore */ }
     });
@@ -453,6 +455,96 @@
     cleanupTimer = window.setTimeout(cleanup, 1000);
   }
 
+  function clearCosmeticEffects() {
+    for (const dispose of cosmeticEffects) dispose();
+  }
+
+  function burstAt(position, kind, delay) {
+    if (!effectsEnabled || !motionLayer || prefersReducedMotion()) return;
+    const square = squareForPosition(position);
+    if (!square) return;
+
+    const burst = document.createElement('div');
+    burst.dataset.board2dEffect = kind;
+    if (typeof burst.animate !== 'function') return;
+    const overlay = motionLayer.getBoundingClientRect();
+    const rect = square.getBoundingClientRect();
+    const size = Math.min(rect.width, rect.height);
+    if (!size) return;
+
+    Object.assign(burst.style, {
+      position: 'absolute',
+      left: (rect.left - overlay.left + rect.width / 2) + 'px',
+      top: (rect.top - overlay.top + rect.height / 2) + 'px',
+      pointerEvents: 'none',
+    });
+    const count = kind === 'promotion' ? 8 : kind === 'capture' ? 6 : 4;
+    const color = kind === 'promotion' ? '#ffd477' : kind === 'capture' ? '#ff976b' : '#a6eaff';
+
+    for (let i = 0; i < count; i++) {
+      const dot = document.createElement('span');
+      const angle = kind === 'promotion' ? Math.PI * (1 + i / (count - 1)) :
+        2 * Math.PI * i / count + Math.PI / 8;
+      const radius = size * (i % 2 ? 0.37 : 0.26);
+      const diameter = Math.max(2, Math.min(6, size * (i % 2 ? 0.075 : 0.1)));
+      Object.assign(dot.style, {
+        position: 'absolute',
+        left: (Math.cos(angle) * radius - diameter / 2) + 'px',
+        top: (Math.sin(angle) * radius - diameter / 2) + 'px',
+        width: diameter + 'px',
+        height: (kind === 'promotion' ? diameter * 2 : diameter) + 'px',
+        borderRadius: kind === 'move' ? '50%' : kind === 'capture' ? '0' : '2px',
+        transform: kind === 'capture' ? 'rotate(45deg)' :
+          kind === 'promotion' ? 'rotate(' + (angle + Math.PI / 2) + 'rad)' : '',
+        background: color,
+      });
+      burst.appendChild(dot);
+    }
+
+    if (kind === 'promotion') {
+      const halo = document.createElement('span');
+      const diameter = size * 0.48;
+      Object.assign(halo.style, {
+        position: 'absolute',
+        left: (-diameter / 2) + 'px',
+        top: (-diameter / 2) + 'px',
+        width: diameter + 'px',
+        height: diameter + 'px',
+        boxSizing: 'border-box',
+        border: '1px solid ' + color,
+        borderRadius: '50%',
+      });
+      burst.appendChild(halo);
+    }
+
+    motionLayer.appendChild(burst);
+    let animation;
+    let timer;
+    function dispose() {
+      if (!cosmeticEffects.delete(dispose)) return;
+      window.clearTimeout(timer);
+      if (animation) {
+        animation.oncancel = animation.onfinish = null;
+        animation.cancel();
+      }
+      burst.remove();
+    }
+    cosmeticEffects.add(dispose);
+
+    try {
+      const duration = kind === 'promotion' ? 420 : 300;
+      animation = burst.animate([
+        { transform: 'scale(.35)', opacity: 0 },
+        { transform: 'scale(.72)', opacity: .92, offset: .18 },
+        { transform: 'scale(1.38)', opacity: 0 },
+      ], { duration: duration, delay: delay, easing: 'ease-out', fill: 'both' });
+      animation.onfinish = animation.oncancel = dispose;
+      timer = window.setTimeout(dispose, delay + duration + 200);
+    } catch (error) {
+      dispose();
+    }
+  }
+
   function animateLastMove(previousBoard, move, nextBoard) {
     if (!move || !move.from || !move.to || prefersReducedMotion()) return;
 
@@ -476,6 +568,15 @@
     }
 
     if (previousBoard) animateCapture(previousBoard, move);
+    const captureSquare = move.enPassant ? { r: move.from.r, f: move.to.f } : move.to;
+    const captured = previousBoard && previousBoard[captureSquare.r] &&
+      previousBoard[captureSquare.r][captureSquare.f];
+    if (captured) burstAt(captureSquare, 'capture', 0);
+    if (movingPiece && destinationPiece && movingPiece.type === 'p' && destinationPiece.type !== 'p') {
+      burstAt(move.to, 'promotion', 550);
+    } else if (movingPiece && !captured) {
+      burstAt(move.to, 'move', 510);
+    }
   }
 
   function prefersReducedMotion() {
@@ -513,7 +614,9 @@
   }
 
   function setOrientation(color) {
-    orientation = color === 'b' ? 'b' : 'w';
+    const nextOrientation = color === 'b' ? 'b' : 'w';
+    if (orientation !== nextOrientation) clearCosmeticEffects();
+    orientation = nextOrientation;
     updateCoordinates();
     render();
   }
@@ -530,7 +633,10 @@
     setState: setState,
     setTheme: applyTheme,
     setSkin: applySkin,
-    setEffects: function (enabled) { effectsEnabled = !!enabled; },
+    setEffects: function (enabled) {
+      effectsEnabled = !!enabled;
+      if (!effectsEnabled) clearCosmeticEffects();
+    },
     playIntro: function () {},
     setOrientation: setOrientation,
     setInteractive: setInteractive,

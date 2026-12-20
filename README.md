@@ -57,6 +57,12 @@ O renderizador 3D é carregado somente quando selecionado no jogo. As peças usa
 
 O modo online continua dependendo de WebRTC e de relays públicos do Trystero. O anfitrião precisa permanecer online durante a partida; redes com NAT/CGNAT restritivo ainda podem impedir a conexão.
 
+## Efeitos de partida
+
+Movimento, captura e promoção têm animações próprias nos tabuleiros 2D e 3D. As partículas são decorativas: não bloqueiam os controles nem alteram as regras, o relógio ou o resultado. Os sons são sintetizados no navegador, sem baixar arquivos de áudio.
+
+Abra as configurações da partida para controlar **Efeitos especiais** e **Sons** separadamente. O jogo respeita a preferência de movimento reduzido para as animações do tabuleiro. O navegador pode manter o áudio bloqueado até a primeira interação.
+
 ## GitHub Pages
 
 Edite o código-fonte em `src/` e `legacy/`. O build copia `legacy/` para `public/legacy/` e gera os HTMLs e bundles de publicação. Não inclua esses arquivos gerados em PRs de código; o workflow de publicação os sincroniza.
